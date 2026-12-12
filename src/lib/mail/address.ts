@@ -107,7 +107,7 @@ export function suggestLocal(name: string, email: string | null): string {
 }
 
 export function cleanText(raw: string, max: number): string {
-  return raw.replace(/\u0000/g, "").slice(0, max);
+  return raw.replace(new RegExp(String.fromCharCode(0), "g"), "").slice(0, max);
 }
 
 function unwrap(raw: string): { ok: true; value: string } | { ok: false; reason: AddressReason } {

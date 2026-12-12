@@ -767,7 +767,7 @@ export const getThread = createServerFn({ method: "POST" })
           .filter((person): person is Person => Boolean(person));
         const outside = outs
           .filter((r) => r.kind === kind)
-          .filter((r) => kind !== "bcc" || m.sender_user_id === uid)
+          .filter((_r) => kind !== "bcc" || m.sender_user_id === uid)
           .map((r) => outsidePerson(r.address));
         return [...inside, ...outside];
       };

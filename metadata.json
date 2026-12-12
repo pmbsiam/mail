@@ -1,0 +1,8 @@
+{
+  "name": "Socializor Mail",
+  "description": "Mail client at name@socializor.xyz. Write yourself, other Socializor addresses, or Gmail.",
+  "permissions": [],
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
