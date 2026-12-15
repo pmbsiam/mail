@@ -1,87 +1,117 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { GROK_PROVIDERS, signIn } from "@/lib/auth/client";
-import { SignInGate } from "@/lib/auth/gates";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { Mark } from "@/components/mail/chrome";
+import { signInWithSocializor } from "@/lib/firebase";
+
+const SAVED_KEY = "socializor_saved_accounts_v1";
+
+interface SavedAccount {
+  email: string;
+  lastUsed: number;
+}
+
+function loadSaved(): SavedAccount[] {
+  try {
+    const raw = localStorage.getItem(SAVED_KEY);
+    if (!raw) return [];
+    const list = JSON.parse(raw) as SavedAccount[];
+    return Array.isArray(list) ? list.sort((a, b) => b.lastUsed - a.lastUsed) : [];
+  } catch {
+    return [];
+  }
+}
+
+function saveAccount(email: string) {
+  const list = loadSaved().filter((a) => a.email !== email);
+  list.unshift({ email, lastUsed: Date.now() });
+  localStorage.setItem(SAVED_KEY, JSON.stringify(list.slice(0, 8)));
+}
 
 export const Route = createFileRoute("/login")({ component: Login });
 
 function Login() {
+  const navigate = useNavigate();
+  const [saved, setSaved] = useState<SavedAccount[]>([]);
+  const [view, setView] = useState<"picker" | "password">("picker");
+  const [selected, setSelected] = useState("");
+  const [password, setPassword] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+
+  useEffect(() => setSaved(loadSaved()), []);
+
+  async function doLogin(email: string, pwd: string) {
+    setLoading(true);
+    setError("");
+    try {
+      await signInWithSocializor(email, pwd);
+      saveAccount(email);
+      navigate({ to: "/" });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Login failed");
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
     <main className="grid min-h-dvh place-items-center bg-paper px-6 py-16">
-      <div className="w-full min-w-0 max-w-md">
+      <div className="w-full max-w-md">
         <Mark />
-        <p className="mt-10 break-words text-xs font-semibold tracking-[0.14em] text-muted sm:tracking-[0.22em]">MAIL.SOCIALIZOR.XYZ</p>
-        <h1 className="mt-3 break-words font-display text-4xl font-extrabold tracking-tight text-balance sm:text-5xl">
-          Your address on socializor.xyz.
-        </h1>
-        <span className="mt-4 block h-2 w-16 bg-lime" aria-hidden="true" />
-        <p className="mt-5 text-base leading-relaxed text-pretty text-muted">
-          Sign in with Google or X and claim a name like{" "}
-          <span className="text-ink">xyz123@socializor.xyz</span>. Write yourself, anyone else on
-          Socializor, or a Gmail address.
-        </p>
-        <p className="mt-3 text-sm text-muted">Google বা X — দুটো দিয়েই ঢুকতে পারবেন। নিজেকে, অন্যদের, বা Gmail-এ।</p>
-        <div className="mt-8 min-h-12">
-          <SignInGate fallback={<ProviderButtons />}>
-            <Link
-              to="/"
-              className="flex min-h-12 w-full items-center justify-center rounded-xl bg-ink px-4 text-base font-semibold text-lime"
-            >
-              Open your inbox
-            </Link>
-          </SignInGate>
-        </div>
+        <h1 className="mt-6 text-3xl font-bold">Sign in with Socializor</h1>
+
+        {view === "picker" && (
+          <div className="mt-8 space-y-2">
+            {saved.map((acc) => (
+              <button
+                key={acc.email}
+                onClick={() => { setSelected(acc.email); setView("password"); }}
+                className="w-full text-left p-3 rounded-xl border hover:bg-sand"
+              >
+                {acc.email}
+              </button>
+            ))}
+            <button onClick={() => setView("password")} className="w-full text-sm text-blue-600 py-3">
+              Use another account
+            </button>
+          </div>
+        )}
+
+        {view === "password" && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              void doLogin(selected, password);
+            }}
+            className="mt-8 space-y-4"
+          >
+            <input
+              type="email"
+              value={selected}
+              onChange={(e) => setSelected(e.target.value)}
+              placeholder="name@socializor.xyz"
+              className="w-full h-12 px-4 rounded-xl border"
+              required
+            />
+            <input
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="Password"
+              className="w-full h-12 px-4 rounded-xl border"
+              required
+            />
+            {error && <p className="text-sm text-red-600">{error}</p>}
+            <div className="flex justify-between">
+              <button type="button" onClick={() => setView("picker")} className="text-sm text-blue-600">Back</button>
+              <button type="submit" disabled={loading} className="px-6 py-2 bg-ink text-lime rounded-xl">
+                {loading ? "..." : "Sign in"}
+              </button>
+            </div>
+          </form>
+        )}
       </div>
     </main>
   );
 }
-
-function ProviderButtons() {
-  if (!GROK_PROVIDERS.length) {
-    return <p className="text-sm text-muted">Sign-in isn't available right now.</p>;
-  }
-  return (
-    <div className="flex flex-col gap-3">
-      {GROK_PROVIDERS.map((provider) => {
-        const x = provider.providerId === "grok-x";
-        return (
-          <button
-            key={provider.providerId}
-            type="button"
-            onClick={() => signIn(provider.providerId, { callbackURL: "/" })}
-            className={
-              x
-                ? "flex min-h-12 w-full items-center justify-center gap-3 rounded-xl border border-line bg-sheet px-4 text-base font-semibold text-ink hover:bg-sand"
-                : "flex min-h-12 w-full items-center justify-center gap-3 rounded-xl bg-ink px-4 text-base font-semibold text-lime hover:opacity-90"
-            }
-          >
-            {x ? <XMark /> : <GoogleMark />}
-            Continue with {provider.label}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function GoogleMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M21.35 11.1H12v2.9h5.35c-.5 2.2-2.3 3.7-5.35 3.7A6.1 6.1 0 1 1 12 5.9c1.5 0 2.9.6 3.9 1.5l2.1-2.1A8.9 8.9 0 0 0 12 3a9 9 0 1 0 0 18c5.2 0 8.7-3.6 8.7-8.7 0-.6 0-1.2-.15-1.2Z"
-      />
-    </svg>
-  );
-}
-
-function XMark() {
-  return (
-    <svg viewBox="0 0 24 24" className="size-4" aria-hidden="true">
-      <path
-        fill="currentColor"
-        d="M14.7 10.3 22 2h-2.2l-6.3 7.2L8.2 2H2l7.7 11L2 22h2.2l6.8-7.8L15.4 22H22l-7.3-11.7Zm-2.4 2.8-.8-1.1L5 3.5h2.7l5 7.2.8 1.1 6.5 9.2h-2.7l-5.5-7.9Z"
-      />
-    </svg>
-  );
-}
+// Socializor login only - Tue Dec 15 09:34:44 UTC 2026
