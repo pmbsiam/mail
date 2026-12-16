@@ -49,6 +49,8 @@ function MailUI({ email, onSignOut }: { email: string; onSignOut: () => void }) 
   const [sending, setSending] = useState(false);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  const [settings, setSettings] = useState(false);
+  const [settingsTab, setSettingsTab] = useState("general");
   const [advSearch, setAdvSearch] = useState(false);
   const [advFrom, setAdvFrom] = useState("");
   const [advTo, setAdvTo] = useState("");
@@ -96,6 +98,7 @@ function MailUI({ email, onSignOut }: { email: string; onSignOut: () => void }) 
           <button onClick={() => setAdvSearch(true)} className="absolute right-3 top-2 text-slate-500 text-sm">⋮</button>
         </div>
         <span className="text-sm text-slate-500">{email}</span>
+        <button onClick={() => setSettings(true)} className="text-slate-500">⚙️</button>
         <button onClick={onSignOut} className="text-sm text-blue-600">Sign out</button>
       </header>
 
@@ -145,6 +148,35 @@ function MailUI({ email, onSignOut }: { email: string; onSignOut: () => void }) 
         </main>
       </div>
 
+      {/* Settings */}
+      {settings && (
+        <div className="fixed inset-0 bg-white z-50 overflow-auto">
+          <div className="max-w-4xl mx-auto p-6">
+            <div className="flex justify-between items-center mb-4">
+              <h1 className="text-2xl font-semibold">Settings</h1>
+              <button onClick={() => setSettings(false)} className="text-slate-500">✕ Close</button>
+            </div>
+            <div className="flex gap-4 border-b mb-4 text-sm">
+              {["General", "Labels", "Inbox", "Filters", "Forwarding", "Advanced"].map((t) => (
+                <button key={t} onClick={() => setSettingsTab(t.toLowerCase())} className={`pb-2 ${settingsTab === t.toLowerCase() ? "border-b-2 border-blue-600 font-medium" : "text-slate-500"}`}>{t}</button>
+              ))}
+            </div>
+            {settingsTab === "general" && (
+              <div className="space-y-4 text-sm">
+                <div className="flex"><label className="w-48">Language</label><select className="border rounded px-2 py-1"><option>English</option><option>বাংলা</option></select></div>
+                <div className="flex"><label className="w-48">Maximum page size</label><select className="border rounded px-2 py-1"><option>25</option><option>50</option><option>100</option></select></div>
+                <div className="flex"><label className="w-48">Undo Send</label><select className="border rounded px-2 py-1"><option>5 seconds</option><option>10 seconds</option><option>20 seconds</option></select></div>
+                <div className="flex"><label className="w-48">Default reply</label><div><label className="mr-4"><input type="radio" name="reply" defaultChecked /> Reply</label><label><input type="radio" name="reply" /> Reply all</label></div></div>
+              </div>
+            )}
+            {settingsTab === "labels" && <p className="text-sm text-slate-500">Manage labels. Create, edit, or delete labels for organizing mail.</p>}
+            {settingsTab === "inbox" && <p className="text-sm text-slate-500">Inbox type and categories settings.</p>}
+            {settingsTab === "filters" && <p className="text-sm text-slate-500">Create filters to automatically label, archive, or delete mail.</p>}
+            {settingsTab === "forwarding" && <p className="text-sm text-slate-500">Forwarding and POP/IMAP settings.</p>}
+            {settingsTab === "advanced" && <p className="text-sm text-slate-500">Advanced settings and experimental features.</p>}
+          </div>
+        </div>
+      )}
       {/* Advanced Search */}
       {advSearch && (
         <div className="fixed inset-0 bg-black/30 grid place-items-center p-4 z-50">
