@@ -14,6 +14,7 @@ export async function receiveInbound(input: {
   subject: string;
   text: string;
 }): Promise<{ ok: true; delivered: number } | { ok: false; error: string }> {
+  try {
   const from = parseRoute(input.from);
   if (!from.ok) return { ok: false, error: "The sender address is not valid." };
   const targets = input.to.map((raw) => parseRoute(raw)).filter((item) => item.ok && item.kind === "internal");
@@ -99,4 +100,8 @@ export async function receiveInbound(input: {
     return { ok: false, error: "That Socializor address is not claimed yet." };
   }
   return { ok: true, delivered };
+  } catch (err) {
+    console.error('inbound error', err);
+    return { ok: false, error: err instanceof Error ? err.message : 'Inbound failed' };
+  }
 }
