@@ -49,6 +49,12 @@ function MailUI({ email, onSignOut }: { email: string; onSignOut: () => void }) 
   const [sending, setSending] = useState(false);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
+  const [advSearch, setAdvSearch] = useState(false);
+  const [advFrom, setAdvFrom] = useState("");
+  const [advTo, setAdvTo] = useState("");
+  const [advSubject, setAdvSubject] = useState("");
+  const [advHas, setAdvHas] = useState("");
+  const [advHasNot, setAdvHasNot] = useState("");
 
   async function load() {
     setLoading(true);
@@ -85,7 +91,10 @@ function MailUI({ email, onSignOut }: { email: string; onSignOut: () => void }) 
       {/* Top bar */}
       <header className="h-14 bg-white border-b flex items-center px-4 gap-4">
         <span className="font-bold text-lg">Mail</span>
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search mail" className="flex-1 max-w-xl h-10 px-4 bg-slate-100 rounded-full outline-none" />
+        <div className="flex-1 max-w-xl relative">
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search mail" className="w-full h-10 px-4 bg-slate-100 rounded-full outline-none" />
+          <button onClick={() => setAdvSearch(true)} className="absolute right-3 top-2 text-slate-500 text-sm">⋮</button>
+        </div>
         <span className="text-sm text-slate-500">{email}</span>
         <button onClick={onSignOut} className="text-sm text-blue-600">Sign out</button>
       </header>
@@ -136,6 +145,25 @@ function MailUI({ email, onSignOut }: { email: string; onSignOut: () => void }) 
         </main>
       </div>
 
+      {/* Advanced Search */}
+      {advSearch && (
+        <div className="fixed inset-0 bg-black/30 grid place-items-center p-4 z-50">
+          <div className="bg-white rounded-xl w-full max-w-lg shadow-xl p-6">
+            <h2 className="font-semibold mb-4">Search options</h2>
+            <div className="space-y-3 text-sm">
+              <div className="flex"><label className="w-32">From</label><input value={advFrom} onChange={(e) => setAdvFrom(e.target.value)} className="flex-1 border-b outline-none" /></div>
+              <div className="flex"><label className="w-32">To</label><input value={advTo} onChange={(e) => setAdvTo(e.target.value)} className="flex-1 border-b outline-none" /></div>
+              <div className="flex"><label className="w-32">Subject</label><input value={advSubject} onChange={(e) => setAdvSubject(e.target.value)} className="flex-1 border-b outline-none" /></div>
+              <div className="flex"><label className="w-32">Includes the words</label><input value={advHas} onChange={(e) => setAdvHas(e.target.value)} className="flex-1 border-b outline-none" /></div>
+              <div className="flex"><label className="w-32">Doesn't have</label><input value={advHasNot} onChange={(e) => setAdvHasNot(e.target.value)} className="flex-1 border-b outline-none" /></div>
+            </div>
+            <div className="flex justify-end gap-2 mt-6">
+              <button onClick={() => setAdvSearch(false)} className="px-4 py-2 text-slate-600">Cancel</button>
+              <button onClick={() => { setSearch(advHas || advFrom || advSubject); setAdvSearch(false); }} className="px-4 py-2 bg-blue-600 text-white rounded-lg">Search</button>
+            </div>
+          </div>
+        </div>
+      )}
       {/* Compose */}
       {compose && (
         <div className="fixed bottom-0 right-8 w-96 bg-white rounded-t-xl shadow-2xl border">
