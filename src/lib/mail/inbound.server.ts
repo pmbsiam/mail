@@ -17,8 +17,17 @@ export async function receiveInbound(input: {
   try {
   const from = parseRoute(input.from);
   if (!from.ok) return { ok: false, error: "The sender address is not valid." };
-  const targets = input.to.map((raw) => parseRoute(raw)).filter((item) => item.ok && item.kind === "internal");
-  if (!targets.length) return { ok: false, error: "No @socializor.xyz recipient on that letter." };
+  let targets = input.to.map((raw) => parseRoute(raw)).filter((item) => item.ok && item.kind === "internal");
+  if (!targets.length) {
+    // Fallback: treat raw to as internal if it ends with domain
+    targets = input.to
+      .filter((t) => t.toLowerCase().includes("@socializor.xyz"))
+      .map((t) => {
+        const local = t.split("@")[0].replace(/.*</, "").trim();
+        return { ok: true as const, kind: "internal" as const, local, address: `${local}@socializor.xyz` };
+      });
+  }
+  if (!targets.length) return { ok: false, error: "No @socializor.xyz recipient" };
 
   const sql = await getSql();
   const subject = cleanText(input.subject, 200).trim() || "(no subject)";
