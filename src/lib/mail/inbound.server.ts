@@ -10,7 +10,16 @@ export async function receiveInbound(input: {
     if (!projectId) return { ok: false, error: "FIREBASE_PROJECT_ID missing" };
 
     const subject = (input.subject || "(no subject)").slice(0, 200);
-    const body = (input.text || "").slice(0, 100000);
+    // Extract plain text from raw email
+    let body = input.text || "";
+    const textMatch = body.match(/Content-Type: text\/plain[^]*?\n\n([^]*?)(?=--[\w-]+|$)/i);
+    if (textMatch) {
+      body = textMatch[1].trim();
+    } else {
+      // Fallback: strip headers and HTML
+      body = body.replace(/^[\s\S]*?\n\n/, "").replace(/<[^>]+>/g, "").trim();
+    }
+    body = body.slice(0, 50000);
     const fromAddr = (input.from || "unknown").slice(0, 254);
 
     const locals: string[] = [];
