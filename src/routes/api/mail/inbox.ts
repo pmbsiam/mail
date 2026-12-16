@@ -10,29 +10,30 @@ export const Route = createFileRoute("/api/mail/inbox")({
           const local = email.split("@")[0]?.toLowerCase();
           if (!local) return Response.json({ ok: true, threads: [] });
 
-          // Lazy import to avoid crash if firebase-admin fails
-          const { initializeApp, cert, getApps } = await import('firebase-admin/app');
-          const { getFirestore } = await import('firebase-admin/firestore');
+          const projectId = process.env.FIREBASE_PROJECT_ID;
+          const apiKey = process.env.FIREBASE_API_KEY;
+          if (!projectId) return Response.json({ ok: true, threads: [], note: "Firebase not configured" });
 
-          if (!getApps().length) {
-            const projectId = process.env.FIREBASE_PROJECT_ID;
-            const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-            const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
-            if (!projectId || !clientEmail || !privateKey) {
-              return Response.json({ ok: true, threads: [], note: 'Firebase not configured' });
-            }
-            initializeApp({ credential: cert({ projectId, clientEmail, privateKey }) });
-          }
-          const dbId = process.env.FIREBASE_DATABASE_ID || '(default)';
-          const db = getFirestore(dbId === '(default)' ? undefined : dbId);
+          const dbId = process.env.FIREBASE_DATABASE_ID || "(default)";
+          const base = dbId === "(default)"
+            ? `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`
+            : `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents`;
 
-          const snap = await db.collection('mail').doc(local).collection('messages')
-            .orderBy('createdAt', 'desc').limit(50).get();
-          const threads = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          const listUrl = `${base}/mail/${local}/messages${apiKey ? `?key=${apiKey}` : ""}`;
+          const res = await fetch(listUrl);
+          if (!res.ok) return Response.json({ ok: true, threads: [] });
+          const data = await res.json();
+          const threads = (data.documents || []).map((doc: any) => ({
+            id: doc.name.split("/").pop(),
+            from: doc.fields?.from?.stringValue || "",
+            to: doc.fields?.to?.stringValue || "",
+            subject: doc.fields?.subject?.stringValue || "",
+            body: doc.fields?.body?.stringValue || "",
+            createdAt: doc.fields?.createdAt?.timestampValue || "",
+          }));
           return Response.json({ ok: true, threads });
         } catch (err) {
-          console.error('inbox error', err);
-          return Response.json({ ok: true, threads: [], error: err instanceof Error ? err.message : 'Failed' });
+          return Response.json({ ok: true, threads: [], error: err instanceof Error ? err.message : "Failed" });
         }
       },
     },

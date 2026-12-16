@@ -5,20 +5,9 @@ export async function receiveInbound(input: {
   text: string;
 }): Promise<{ ok: true; delivered: number } | { ok: false; error: string }> {
   try {
-    const { initializeApp, cert, getApps } = await import('firebase-admin/app');
-    const { getFirestore } = await import('firebase-admin/firestore');
-
-    if (!getApps().length) {
-      const projectId = process.env.FIREBASE_PROJECT_ID;
-      const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-      const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
-      if (!projectId || !clientEmail || !privateKey) {
-        return { ok: false, error: 'Firebase admin not configured' };
-      }
-      initializeApp({ credential: cert({ projectId, clientEmail, privateKey }) });
-    }
-    const dbId = process.env.FIREBASE_DATABASE_ID || '(default)';
-    const db = getFirestore(dbId === '(default)' ? undefined : dbId);
+    const projectId = process.env.FIREBASE_PROJECT_ID;
+    const apiKey = process.env.FIREBASE_API_KEY;
+    if (!projectId) return { ok: false, error: "FIREBASE_PROJECT_ID missing" };
 
     const subject = (input.subject || "(no subject)").slice(0, 200);
     const body = (input.text || "").slice(0, 100000);
@@ -34,21 +23,33 @@ export async function receiveInbound(input: {
     }
     if (!locals.length) return { ok: false, error: "No socializor.xyz recipient" };
 
+    const dbId = process.env.FIREBASE_DATABASE_ID || "(default)";
+    const base = dbId === "(default)"
+      ? `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`
+      : `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents`;
+
     let delivered = 0;
     for (const local of locals) {
-      await db.collection('mail').doc(local).collection('messages').doc().set({
-        from: fromAddr,
-        to: `${local}@socializor.xyz`,
-        subject,
-        body,
-        createdAt: new Date(),
-        read: false,
+      const docId = crypto.randomUUID();
+      const url = `${base}/mail/${local}/messages/${docId}${apiKey ? `?key=${apiKey}` : ""}`;
+      const res = await fetch(url, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fields: {
+            from: { stringValue: fromAddr },
+            to: { stringValue: `${local}@socializor.xyz` },
+            subject: { stringValue: subject },
+            body: { stringValue: body },
+            createdAt: { timestampValue: new Date().toISOString() },
+            read: { booleanValue: false },
+          },
+        }),
       });
-      delivered++;
+      if (res.ok) delivered++;
     }
     return { ok: true, delivered };
   } catch (err) {
-    console.error("inbound error", err);
     return { ok: false, error: err instanceof Error ? err.message : "Inbound failed" };
   }
 }
