@@ -1,8 +1,7 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
-import { onAuthStateChanged } from "firebase/auth";
+import { useState } from "react";
 import { Mark } from "@/components/mail/chrome";
-import { auth, signInWithSocializor } from "@/lib/firebase";
+import { signInWithSocializor } from "@/lib/firebase";
 
 export const Route = createFileRoute("/login")({ component: Login });
 
@@ -13,23 +12,12 @@ function Login() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    try { localStorage.removeItem("socializor_saved_accounts_v1"); } catch {}
-    // If already signed in, go home
-    const unsub = onAuthStateChanged(auth, (u) => {
-      if (u) navigate({ to: "/" });
-    });
-    return () => unsub();
-  }, [navigate]);
-
   async function doLogin(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     setError("");
     try {
       await signInWithSocializor(email, password);
-      // Wait a tick for auth state to settle
-      await new Promise((r) => setTimeout(r, 300));
       navigate({ to: "/" });
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Login failed";
