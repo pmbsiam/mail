@@ -48,9 +48,21 @@ export async function receiveInbound(input: {
   for (const target of targets) {
     if (target.kind !== "internal" || seen.has(target.local)) continue;
     seen.add(target.local);
-    const box = await sql<{ user_id: string }>`
+    let box = await sql<{ user_id: string }>`
       select user_id from mailboxes where local_part = ${target.local} limit 1
     `;
+    if (!box[0]) {
+      // Auto-create mailbox for this local part so inbound never fails
+      const newUid = `mbox_${target.local}`;
+      await sql`
+        insert into mailboxes (user_id, local_part, display_name, created_at)
+        values (${newUid}, ${target.local}, ${target.local}, now())
+        on conflict (local_part) do nothing
+      `;
+      box = await sql<{ user_id: string }>`
+        select user_id from mailboxes where local_part = ${target.local} limit 1
+      `;
+    }
     if (!box[0] || box[0].user_id === senderUserId) continue;
     await sql`
       insert into message_recipients (id, message_id, user_id, kind)
