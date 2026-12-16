@@ -262,16 +262,7 @@ export function MailApp({ user }: { user: AppUser }) {
   // Don't redirect on unauth — Firebase user is valid
   // if (isUnauth(mailboxQ.error) || isUnauth(navQ.error)) return <RedirectToSignIn />;
   if (!mailbox) {
-    // Show empty inbox instead of claim screen
-    return (
-      <main className="grid min-h-dvh place-items-center bg-paper p-6">
-        <div className="text-center">
-          <Mark />
-          <h1 className="mt-4 text-2xl font-bold">Inbox</h1>
-          <p className="mt-2 text-sm text-muted">No messages yet. Mail to your address will appear here.</p>
-        </div>
-      </main>
-    );
+    return <SimpleInbox email={user.primaryEmail || ""} />;
   }
 
   const labels = navQ.data?.labels ?? [];
@@ -711,5 +702,37 @@ function Shortcuts({ onClose }: { onClose: () => void }) {
         </button>
       </div>
     </div>
+  );
+}
+
+function SimpleInbox({ email }: { email: string }) {
+  const [threads, setThreads] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    if (!email) { setLoading(false); return; }
+    fetch(`/api/mail/inbox?email=${encodeURIComponent(email)}`)
+      .then((r) => r.json())
+      .then((d) => { setThreads(d.threads || []); setLoading(false); })
+      .catch(() => setLoading(false));
+  }, [email]);
+  return (
+    <main className="min-h-dvh bg-paper p-6">
+      <div className="max-w-2xl mx-auto">
+        <Mark />
+        <h1 className="mt-4 text-2xl font-bold">Inbox</h1>
+        <p className="text-sm text-muted mb-6">{email}</p>
+        {loading && <p className="text-sm">Loading...</p>}
+        {!loading && threads.length === 0 && <p className="text-sm text-muted">No messages yet.</p>}
+        <div className="space-y-3">
+          {threads.map((t: any) => (
+            <div key={t.id} className="border rounded-xl p-4">
+              <p className="font-medium">{t.subject}</p>
+              <p className="text-xs text-muted">{t.sender_address}</p>
+              <p className="mt-2 text-sm line-clamp-2">{t.body}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </main>
   );
 }
