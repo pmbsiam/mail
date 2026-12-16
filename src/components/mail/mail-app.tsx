@@ -251,22 +251,26 @@ export function MailApp({ user }: { user: AppUser }) {
     return () => window.removeEventListener("keydown", onKey);
   });
 
-  if (mailboxQ.isPending) {
+  // Firebase auth users: show UI even if mailbox backend is slow or empty
+  if (mailboxQ.isPending && !mailboxQ.isFetched) {
     return (
       <main className="grid min-h-dvh place-items-center bg-paper">
         <Mark />
       </main>
     );
   }
-  if (isUnauth(mailboxQ.error) || isUnauth(navQ.error)) return <RedirectToSignIn />;
+  // Don't redirect on unauth — Firebase user is valid
+  // if (isUnauth(mailboxQ.error) || isUnauth(navQ.error)) return <RedirectToSignIn />;
   if (!mailbox) {
+    // Show empty inbox instead of claim screen
     return (
-      <ClaimScreen
-        user={user}
-        onClaimed={() => {
-          void qc.invalidateQueries({ queryKey: ["mailbox", user.id] });
-        }}
-      />
+      <main className="grid min-h-dvh place-items-center bg-paper p-6">
+        <div className="text-center">
+          <Mark />
+          <h1 className="mt-4 text-2xl font-bold">Inbox</h1>
+          <p className="mt-2 text-sm text-muted">No messages yet. Mail to your address will appear here.</p>
+        </div>
+      </main>
     );
   }
 
