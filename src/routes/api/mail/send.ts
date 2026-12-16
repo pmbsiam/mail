@@ -11,32 +11,47 @@ export const Route = createFileRoute("/api/mail/send")({
             return Response.json({ ok: false, error: "from, to, subject required" }, { status: 400 });
           }
 
-          const { initializeApp, cert, getApps } = await import('firebase-admin/app');
-          const { getFirestore } = await import('firebase-admin/firestore');
+          const projectId = process.env.FIREBASE_PROJECT_ID;
+          const apiKey = process.env.FIREBASE_API_KEY;
+          if (!projectId) return Response.json({ ok: false, error: "Firebase not configured" }, { status: 500 });
 
-          if (!getApps().length) {
-            const projectId = process.env.FIREBASE_PROJECT_ID;
-            const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
-            const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
-            if (!projectId || !clientEmail || !privateKey) {
-              return Response.json({ ok: false, error: "Firebase not configured" }, { status: 500 });
-            }
-            initializeApp({ credential: cert({ projectId, clientEmail, privateKey }) });
-          }
-          const dbId = process.env.FIREBASE_DATABASE_ID || '(default)';
-          const db = getFirestore(dbId === '(default)' ? undefined : dbId);
+          const dbId = process.env.FIREBASE_DATABASE_ID || "(default)";
+          const base = dbId === "(default)"
+            ? `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`
+            : `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents`;
 
-          // Save to sender's sent
           const fromLocal = from.split("@")[0];
-          await db.collection('mail').doc(fromLocal).collection('sent').doc().set({
-            from, to, subject, body: text || "", createdAt: new Date(),
+          const docId = crypto.randomUUID();
+          await fetch(`${base}/mail/${fromLocal}/sent/${docId}${apiKey ? `?key=${apiKey}` : ""}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              fields: {
+                from: { stringValue: from },
+                to: { stringValue: to },
+                subject: { stringValue: subject },
+                body: { stringValue: text || "" },
+                createdAt: { timestampValue: new Date().toISOString() },
+              },
+            }),
           });
 
-          // If recipient is socializor.xyz, save to their inbox
           if (to.endsWith("@socializor.xyz")) {
             const toLocal = to.split("@")[0];
-            await db.collection('mail').doc(toLocal).collection('messages').doc().set({
-              from, to, subject, body: text || "", createdAt: new Date(), read: false,
+            const inboxId = crypto.randomUUID();
+            await fetch(`${base}/mail/${toLocal}/messages/${inboxId}${apiKey ? `?key=${apiKey}` : ""}`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                fields: {
+                  from: { stringValue: from },
+                  to: { stringValue: to },
+                  subject: { stringValue: subject },
+                  body: { stringValue: text || "" },
+                  createdAt: { timestampValue: new Date().toISOString() },
+                  read: { booleanValue: false },
+                },
+              }),
             });
           }
 
