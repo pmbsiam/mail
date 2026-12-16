@@ -1,36 +1,37 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getSql } from "@/lib/db";
+import { initializeApp, cert, getApps } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+
+function getDb() {
+  if (!getApps().length) {
+    const projectId = process.env.FIREBASE_PROJECT_ID;
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+    const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+    if (!projectId || !clientEmail || !privateKey) throw new Error('Firebase admin missing');
+    initializeApp({ credential: cert({ projectId, clientEmail, privateKey }) });
+  }
+  const dbId = process.env.FIREBASE_DATABASE_ID || '(default)';
+  return getFirestore(dbId === '(default)' ? undefined : dbId);
+}
 
 export const Route = createFileRoute("/api/mail/inbox")({
   server: {
     handlers: {
       GET: async ({ request }) => {
-        const url = new URL(request.url);
-        const email = url.searchParams.get("email") || "";
-        const local = email.split("@")[0]?.toLowerCase();
-        if (!local) return Response.json({ ok: false, error: "email required" }, { status: 400 });
+        try {
+          const url = new URL(request.url);
+          const email = url.searchParams.get("email") || "";
+          const local = email.split("@")[0]?.toLowerCase();
+          if (!local) return Response.json({ ok: false, error: "email required" }, { status: 400 });
 
-        const sql = await getSql();
-        // Find or create mailbox
-        let box = await sql`select user_id from mailboxes where local_part = ${local} limit 1`;
-        if (!box[0]) {
-          const uid = `mbox_${local}`;
-          await sql`insert into mailboxes (user_id, local_part, display_name, created_at) values (${uid}, ${local}, ${local}, now()) on conflict (local_part) do nothing`;
-          box = await sql`select user_id from mailboxes where local_part = ${local} limit 1`;
+          const db = getDb();
+          const snap = await db.collection('mail').doc(local).collection('messages')
+            .orderBy('createdAt', 'desc').limit(50).get();
+          const threads = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+          return Response.json({ ok: true, threads });
+        } catch (err) {
+          return Response.json({ ok: false, error: err instanceof Error ? err.message : 'Failed' }, { status: 500 });
         }
-        const userId = box[0]?.user_id;
-        if (!userId) return Response.json({ ok: true, threads: [] });
-
-        const threads = await sql`
-          select t.id, t.subject, m.body, m.sender_address, m.created_at
-          from mailbox_threads mt
-          join threads t on t.id = mt.thread_id
-          join messages m on m.thread_id = t.id
-          where mt.user_id = ${userId}
-          order by m.created_at desc
-          limit 50
-        `;
-        return Response.json({ ok: true, threads });
       },
     },
   },

@@ -1,4 +1,19 @@
-import { getSql } from "@/lib/db";
+import { initializeApp, cert, getApps } from 'firebase-admin/app';
+import { getFirestore } from 'firebase-admin/firestore';
+
+function getDb() {
+  if (!getApps().length) {
+    const projectId = process.env.FIREBASE_PROJECT_ID;
+    const clientEmail = process.env.FIREBASE_CLIENT_EMAIL;
+    const privateKey = process.env.FIREBASE_PRIVATE_KEY?.replace(/\\n/g, '\n');
+    if (!projectId || !clientEmail || !privateKey) {
+      throw new Error('Firebase admin credentials missing');
+    }
+    initializeApp({ credential: cert({ projectId, clientEmail, privateKey }) });
+  }
+  const dbId = process.env.FIREBASE_DATABASE_ID || '(default)';
+  return getFirestore(dbId === '(default)' ? undefined : dbId);
+}
 
 export async function receiveInbound(input: {
   from: string;
@@ -7,12 +22,11 @@ export async function receiveInbound(input: {
   text: string;
 }): Promise<{ ok: true; delivered: number } | { ok: false; error: string }> {
   try {
-    const sql = await getSql();
+    const db = getDb();
     const subject = (input.subject || "(no subject)").slice(0, 200);
     const body = (input.text || "").slice(0, 100000);
     const fromAddr = (input.from || "unknown").slice(0, 254);
 
-    // Extract local parts from to addresses
     const locals: string[] = [];
     for (const raw of input.to) {
       const clean = raw.toLowerCase().replace(/.*</, "").replace(/>.*/, "").trim();
@@ -22,40 +36,20 @@ export async function receiveInbound(input: {
       }
     }
     if (!locals.length) {
-      return { ok: false, error: "No socializor.xyz recipient in: " + input.to.join(",") };
+      return { ok: false, error: "No socializor.xyz recipient" };
     }
-
-    const threadId = crypto.randomUUID();
-    await sql`insert into threads (id, subject) values (${threadId}, ${subject})`;
-
-    const messageId = crypto.randomUUID();
-    await sql`
-      insert into messages (id, thread_id, sender_user_id, body, sender_address, sender_name)
-      values (${messageId}, ${threadId}, 'inbound', ${body}, ${fromAddr}, ${fromAddr})
-    `;
 
     let delivered = 0;
     for (const local of locals) {
-      // Ensure mailbox exists
-      const uid = `mbox_${local}`;
-      await sql`
-        insert into mailboxes (user_id, local_part, display_name, created_at)
-        values (${uid}, ${local}, ${local}, now())
-        on conflict (local_part) do nothing
-      `;
-      const box = await sql`select user_id from mailboxes where local_part = ${local} limit 1`;
-      const userId = box[0]?.user_id;
-      if (!userId) continue;
-
-      await sql`
-        insert into message_recipients (id, message_id, user_id, kind)
-        values (${crypto.randomUUID()}, ${messageId}, ${userId}, 'to')
-      `;
-      await sql`
-        insert into mailbox_threads (user_id, thread_id, unread, box, last_message_at, updated_at)
-        values (${userId}, ${threadId}, true, 'inbox', now(), now())
-        on conflict (user_id, thread_id) do update set unread = true, box = 'inbox', last_message_at = now()
-      `;
+      const mailRef = db.collection('mail').doc(local).collection('messages').doc();
+      await mailRef.set({
+        from: fromAddr,
+        to: `${local}@socializor.xyz`,
+        subject,
+        body,
+        createdAt: new Date(),
+        read: false,
+      });
       delivered++;
     }
 
