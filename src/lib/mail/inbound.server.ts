@@ -10,16 +10,26 @@ export async function receiveInbound(input: {
     if (!projectId) return { ok: false, error: "FIREBASE_PROJECT_ID missing" };
 
     const subject = (input.subject || "(no subject)").slice(0, 200);
-    // Extract plain text from raw email
-    let body = input.text || "";
-    const textMatch = body.match(/Content-Type: text\/plain[^]*?\n\n([^]*?)(?=--[\w-]+|$)/i);
-    if (textMatch) {
-      body = textMatch[1].trim();
+    // Extract plain text body from raw MIME email
+    let body = "";
+    const raw = input.text || "";
+    // Find text/plain part
+    const plainMatch = raw.match(/Content-Type:\s*text\/plain[^]*?\r?\n\r?\n([^]*?)(?=\r?\n--|$)/i);
+    if (plainMatch && plainMatch[1]) {
+      body = plainMatch[1].trim();
     } else {
-      // Fallback: strip headers and HTML
-      body = body.replace(/^[\s\S]*?\n\n/, "").replace(/<[^>]+>/g, "").trim();
+      // Try to find content after the last blank line before boundary
+      const parts = raw.split(/\r?\n\r?\n/);
+      for (let i = parts.length - 1; i >= 0; i--) {
+        const p = parts[i].trim();
+        if (p && !p.startsWith("Content-") && !p.startsWith("--") && !p.includes("Received:") && p.length < 5000) {
+          body = p;
+          break;
+        }
+      }
     }
-    body = body.slice(0, 50000);
+    if (!body) body = "(no content)";
+    body = body.slice(0, 10000);
     const fromAddr = (input.from || "unknown").slice(0, 254);
 
     const locals: string[] = [];
