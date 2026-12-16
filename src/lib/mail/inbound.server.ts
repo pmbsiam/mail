@@ -52,7 +52,10 @@ export async function receiveInbound(input: {
       }
       delivered++;
     }
-    return { ok: true, delivered, locals, projectId, dbId };
+    if (delivered === 0) {
+      return { ok: false, error: `No delivery. locals=${locals.join(",")} project=${projectId} db=${dbId}` };
+    }
+    return { ok: true, delivered };
   } catch (err) {
     return { ok: false, error: err instanceof Error ? err.message : "Inbound failed" };
   }
