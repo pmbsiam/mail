@@ -119,11 +119,28 @@ function MailUI({ email, onSignOut }: { email: string; onSignOut: () => void }) 
         {/* Mail list / reader */}
         <main className="flex-1 flex flex-col overflow-hidden">
           {open ? (
-            <div className="flex-1 overflow-auto p-6 bg-white">
-              <button onClick={() => setSelected(null)} className="text-sm text-blue-600 mb-4">← Back</button>
-              <h2 className="text-xl font-semibold">{open.subject || "(no subject)"}</h2>
-              <p className="text-sm text-slate-500 mt-1">From: {open.from}</p>
-              <div className="mt-4 whitespace-pre-wrap">{open.body}</div>
+            <div className="flex-1 overflow-auto bg-white">
+              <div className="border-b px-4 py-2 flex items-center gap-2">
+                <button onClick={() => setSelected(null)} className="p-2 hover:bg-slate-100 rounded">←</button>
+                <button className="p-2 hover:bg-slate-100 rounded" title="Archive">📥</button>
+                <button className="p-2 hover:bg-slate-100 rounded" title="Delete">🗑️</button>
+                <button className="p-2 hover:bg-slate-100 rounded" title="Mark unread">✉️</button>
+              </div>
+              <div className="p-6">
+                <h2 className="text-xl font-semibold">{open.subject || "(no subject)"}</h2>
+                <div className="flex items-center gap-3 mt-4">
+                  <div className="w-10 h-10 bg-blue-600 text-white rounded-full grid place-items-center font-medium">{(open.from || "?")[0].toUpperCase()}</div>
+                  <div>
+                    <p className="font-medium text-sm">{open.from}</p>
+                    <p className="text-xs text-slate-500">to me</p>
+                  </div>
+                </div>
+                <div className="mt-6 whitespace-pre-wrap text-sm">{open.body}</div>
+                <div className="mt-6 flex gap-2">
+                  <button className="px-4 py-2 border rounded-full text-sm hover:bg-slate-50">↩ Reply</button>
+                  <button className="px-4 py-2 border rounded-full text-sm hover:bg-slate-50">→ Forward</button>
+                </div>
+              </div>
             </div>
           ) : (
             <>
