@@ -46,7 +46,11 @@ export async function receiveInbound(input: {
           },
         }),
       });
-      if (res.ok) delivered++;
+      if (!res.ok) {
+        const errText = await res.text();
+        return { ok: false, error: `Firestore ${res.status}: ${errText.slice(0, 200)}` };
+      }
+      delivered++;
     }
     return { ok: true, delivered };
   } catch (err) {
