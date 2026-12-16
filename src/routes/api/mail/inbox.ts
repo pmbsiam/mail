@@ -12,28 +12,46 @@ export const Route = createFileRoute("/api/mail/inbox")({
 
           const projectId = process.env.FIREBASE_PROJECT_ID;
           const apiKey = process.env.FIREBASE_API_KEY;
-          if (!projectId) return Response.json({ ok: true, threads: [], note: "no project" });
+          if (!projectId || !apiKey) return Response.json({ ok: true, threads: [], note: "missing config" });
 
           const dbId = process.env.FIREBASE_DATABASE_ID || "(default)";
           const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents`;
 
-          // List all documents in the messages subcollection
-          const listUrl = `${base}/mail/${local}/messages?key=${apiKey}&pageSize=50`;
-          const res = await fetch(listUrl);
-          const data = await res.json();
+          // Use runQuery to list documents
+          const queryUrl = `${base}:runQuery?key=${apiKey}`;
+          const res = await fetch(queryUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              structuredQuery: {
+                from: [{ collectionId: "messages" }],
+                where: {
+                  fieldFilter: {
+                    field: { fieldPath: "to" },
+                    op: "EQUAL",
+                    value: { stringValue: `${local}@socializor.xyz` },
+                  },
+                },
+                limit: 50,
+              },
+            }),
+          });
 
+          const data = await res.json();
           if (!res.ok) {
             return Response.json({ ok: true, threads: [], debug: data });
           }
 
-          const threads = (data.documents || []).map((doc: any) => ({
-            id: doc.name?.split("/").pop() || "",
-            from: doc.fields?.from?.stringValue || "",
-            to: doc.fields?.to?.stringValue || "",
-            subject: doc.fields?.subject?.stringValue || "",
-            body: doc.fields?.body?.stringValue || "",
-            createdAt: doc.fields?.createdAt?.timestampValue || "",
-          }));
+          const threads = (Array.isArray(data) ? data : [])
+            .filter((item: any) => item.document)
+            .map((item: any) => ({
+              id: item.document.name?.split("/").pop() || "",
+              from: item.document.fields?.from?.stringValue || "",
+              to: item.document.fields?.to?.stringValue || "",
+              subject: item.document.fields?.subject?.stringValue || "",
+              body: item.document.fields?.body?.stringValue || "",
+              createdAt: item.document.fields?.createdAt?.timestampValue || "",
+            }));
 
           return Response.json({ ok: true, threads, count: threads.length });
         } catch (err) {
