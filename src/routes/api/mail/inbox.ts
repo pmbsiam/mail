@@ -12,28 +12,32 @@ export const Route = createFileRoute("/api/mail/inbox")({
 
           const projectId = process.env.FIREBASE_PROJECT_ID;
           const apiKey = process.env.FIREBASE_API_KEY;
-          if (!projectId) return Response.json({ ok: true, threads: [], note: "Firebase not configured" });
+          if (!projectId) return Response.json({ ok: true, threads: [], note: "no project" });
 
           const dbId = process.env.FIREBASE_DATABASE_ID || "(default)";
-          const base = dbId === "(default)"
-            ? `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents`
-            : `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents`;
+          const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents`;
 
-          const listUrl = `${base}/mail/${local}/messages${apiKey ? `?key=${apiKey}` : ""}`;
+          // List all documents in the messages subcollection
+          const listUrl = `${base}/mail/${local}/messages?key=${apiKey}&pageSize=50`;
           const res = await fetch(listUrl);
-          if (!res.ok) return Response.json({ ok: true, threads: [] });
           const data = await res.json();
+
+          if (!res.ok) {
+            return Response.json({ ok: true, threads: [], debug: data });
+          }
+
           const threads = (data.documents || []).map((doc: any) => ({
-            id: doc.name.split("/").pop(),
+            id: doc.name?.split("/").pop() || "",
             from: doc.fields?.from?.stringValue || "",
             to: doc.fields?.to?.stringValue || "",
             subject: doc.fields?.subject?.stringValue || "",
             body: doc.fields?.body?.stringValue || "",
             createdAt: doc.fields?.createdAt?.timestampValue || "",
           }));
-          return Response.json({ ok: true, threads });
+
+          return Response.json({ ok: true, threads, count: threads.length });
         } catch (err) {
-          return Response.json({ ok: true, threads: [], error: err instanceof Error ? err.message : "Failed" });
+          return Response.json({ ok: false, error: err instanceof Error ? err.message : "Failed" });
         }
       },
     },
