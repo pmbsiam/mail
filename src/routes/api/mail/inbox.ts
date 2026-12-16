@@ -17,21 +17,14 @@ export const Route = createFileRoute("/api/mail/inbox")({
           const dbId = process.env.FIREBASE_DATABASE_ID || "(default)";
           const base = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/${dbId}/documents`;
 
-          // Use runQuery to list documents
-          const queryUrl = `${base}:runQuery?key=${apiKey}`;
+          // Query the specific subcollection
+          const queryUrl = `${base}/mail/${local}:runQuery?key=${apiKey}`;
           const res = await fetch(queryUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               structuredQuery: {
                 from: [{ collectionId: "messages" }],
-                where: {
-                  fieldFilter: {
-                    field: { fieldPath: "to" },
-                    op: "EQUAL",
-                    value: { stringValue: `${local}@socializor.xyz` },
-                  },
-                },
                 limit: 50,
               },
             }),
