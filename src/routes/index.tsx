@@ -2,7 +2,6 @@ import { useEffect, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { onAuthStateChanged, type User, signOut } from "firebase/auth";
 import { auth } from "@/lib/firebase";
-import { Mark } from "@/components/mail/chrome";
 
 export const Route = createFileRoute("/")({ component: Home });
 
@@ -10,28 +9,36 @@ function Home() {
   const navigate = useNavigate();
   const [ready, setReady] = useState(false);
   const [user, setUser] = useState<User | null>(null);
-
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, (u) => { setUser(u); setReady(true); });
     return () => unsub();
   }, []);
-
-  if (!ready) return <main className="grid min-h-dvh place-items-center bg-slate-100"><Mark /></main>;
-  if (!user) {
-    return (
-      <main className="min-h-dvh bg-slate-100 grid place-items-center">
-        <div className="text-center">
-          <Mark />
-          <h1 className="mt-4 text-2xl font-bold">Socializor Mail</h1>
-          <button onClick={() => navigate({ to: "/login" })} className="mt-6 px-6 py-3 bg-blue-600 text-white rounded-lg">Sign in</button>
-        </div>
-      </main>
-    );
-  }
-  return <GmailLike email={user.email || ""} onSignOut={() => signOut(auth)} />;
+  if (!ready) return <div className="h-dvh grid place-items-center bg-slate-100">Loading...</div>;
+  if (!user) return (
+    <div className="h-dvh grid place-items-center bg-slate-100">
+      <div className="text-center">
+        <h1 className="text-2xl font-bold mb-4">Socializor Mail</h1>
+        <button onClick={() => navigate({ to: "/login" })} className="px-6 py-3 bg-blue-600 text-white rounded-lg">Sign in</button>
+      </div>
+    </div>
+  );
+  return <MailUI email={user.email || ""} onSignOut={() => signOut(auth)} />;
 }
 
-function GmailLike({ email, onSignOut }: { email: string; onSignOut: () => void }) {
+const FOLDERS = [
+  { id: "inbox", icon: "📥", label: "Inbox" },
+  { id: "starred", icon: "⭐", label: "Starred" },
+  { id: "snoozed", icon: "⏰", label: "Snoozed" },
+  { id: "sent", icon: "📤", label: "Sent" },
+  { id: "drafts", icon: "📝", label: "Drafts" },
+  { id: "important", icon: "🏷️", label: "Important" },
+  { id: "scheduled", icon: "📅", label: "Scheduled" },
+  { id: "all", icon: "📧", label: "All Mail" },
+  { id: "spam", icon: "⚠️", label: "Spam" },
+  { id: "trash", icon: "🗑️", label: "Bin" },
+];
+
+function MailUI({ email, onSignOut }: { email: string; onSignOut: () => void }) {
   const [folder, setFolder] = useState("inbox");
   const [threads, setThreads] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -40,6 +47,8 @@ function GmailLike({ email, onSignOut }: { email: string; onSignOut: () => void 
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [sending, setSending] = useState(false);
+  const [search, setSearch] = useState("");
+  const [selected, setSelected] = useState<string | null>(null);
 
   async function load() {
     setLoading(true);
@@ -50,97 +59,95 @@ function GmailLike({ email, onSignOut }: { email: string; onSignOut: () => void 
     } catch { setThreads([]); }
     setLoading(false);
   }
-
   useEffect(() => { load(); }, [email]);
+
+  useEffect(() => {
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission();
+    }
+  }, []);
 
   async function send() {
     if (!to || !subject) return;
     setSending(true);
     try {
-      await fetch("/api/mail/send", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ from: email, to, subject, body }),
-      });
-      setCompose(false);
-      setTo(""); setSubject(""); setBody("");
-      load();
+      await fetch("/api/mail/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from: email, to, subject, body }) });
+      setCompose(false); setTo(""); setSubject(""); setBody(""); load();
     } catch {}
     setSending(false);
   }
 
-  const folders = [
-    { id: "inbox", label: "Inbox" },
-    { id: "starred", label: "Starred" },
-    { id: "sent", label: "Sent" },
-    { id: "drafts", label: "Drafts" },
-  ];
+  const filtered = threads.filter((t) => !search || (t.subject || "").toLowerCase().includes(search.toLowerCase()) || (t.from || "").toLowerCase().includes(search.toLowerCase()));
+  const open = selected ? threads.find((t) => t.id === selected) : null;
 
   return (
-    <div className="h-dvh flex bg-slate-100">
-      {/* Sidebar */}
-      <aside className="w-56 bg-white border-r flex flex-col">
-        <div className="p-4"><Mark /></div>
-        <button onClick={() => setCompose(true)} className="mx-4 mb-4 px-4 py-3 bg-blue-600 text-white rounded-2xl font-medium">
-          Compose
-        </button>
-        <nav className="flex-1">
-          {folders.map((f) => (
-            <button
-              key={f.id}
-              onClick={() => setFolder(f.id)}
-              className={`w-full text-left px-4 py-2 text-sm ${folder === f.id ? "bg-blue-100 font-semibold" : "hover:bg-slate-100"}`}
-            >
-              {f.label}
-            </button>
-          ))}
-        </nav>
-        <div className="p-4 border-t text-xs text-slate-500">
-          <p className="truncate">{email}</p>
-          <button onClick={onSignOut} className="mt-2 text-blue-600">Sign out</button>
-        </div>
-      </aside>
+    <div className="h-dvh flex flex-col bg-slate-50">
+      {/* Top bar */}
+      <header className="h-14 bg-white border-b flex items-center px-4 gap-4">
+        <span className="font-bold text-lg">Mail</span>
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search mail" className="flex-1 max-w-xl h-10 px-4 bg-slate-100 rounded-full outline-none" />
+        <span className="text-sm text-slate-500">{email}</span>
+        <button onClick={onSignOut} className="text-sm text-blue-600">Sign out</button>
+      </header>
 
-      {/* Main */}
-      <main className="flex-1 flex flex-col">
-        <header className="bg-white border-b px-4 py-3 flex items-center justify-between">
-          <h1 className="font-semibold capitalize">{folder}</h1>
-          <button onClick={load} className="text-sm text-blue-600">Refresh</button>
-        </header>
-        <div className="flex-1 overflow-auto p-2">
-          {loading && <p className="p-4 text-sm text-slate-500">Loading...</p>}
-          {!loading && threads.length === 0 && (
-            <p className="p-4 text-sm text-slate-500">No messages in {folder}.</p>
-          )}
-          {threads.map((t) => (
-            <div key={t.id} className="bg-white border rounded-lg p-3 mb-2 hover:shadow-sm cursor-pointer">
-              <div className="flex justify-between">
-                <span className="font-medium text-sm">{t.from || "Unknown"}</span>
-                <span className="text-xs text-slate-400">{t.createdAt?._seconds ? new Date(t.createdAt._seconds * 1000).toLocaleDateString() : ""}</span>
-              </div>
-              <p className="font-medium text-sm mt-1">{t.subject || "(no subject)"}</p>
-              <p className="text-sm text-slate-600 line-clamp-1 mt-1">{t.body}</p>
-            </div>
-          ))}
-        </div>
-      </main>
-
-      {/* Compose modal */}
-      {compose && (
-        <div className="fixed inset-0 bg-black/30 grid place-items-center p-4">
-          <div className="bg-white rounded-xl w-full max-w-lg shadow-xl">
-            <div className="flex justify-between items-center px-4 py-3 border-b">
-              <span className="font-medium">New message</span>
-              <button onClick={() => setCompose(false)} className="text-slate-500">✕</button>
-            </div>
-            <div className="p-4 space-y-3">
-              <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="To" className="w-full border-b py-2 outline-none" />
-              <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className="w-full border-b py-2 outline-none" />
-              <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Write your message..." className="w-full h-40 border rounded p-2 outline-none" />
-              <button onClick={send} disabled={sending} className="px-6 py-2 bg-blue-600 text-white rounded-lg disabled:opacity-60">
-                {sending ? "Sending..." : "Send"}
+      <div className="flex flex-1 overflow-hidden">
+        {/* Sidebar */}
+        <aside className="w-56 bg-white border-r flex flex-col">
+          <button onClick={() => setCompose(true)} className="m-4 px-4 py-3 bg-blue-600 text-white rounded-2xl font-medium shadow">✉️ Compose</button>
+          <nav className="flex-1 overflow-auto">
+            {FOLDERS.map((f) => (
+              <button key={f.id} onClick={() => { setFolder(f.id); setSelected(null); }} className={`w-full text-left px-4 py-2 text-sm flex items-center gap-3 ${folder === f.id ? "bg-blue-100 font-semibold rounded-r-full" : "hover:bg-slate-100"}`}>
+                <span>{f.icon}</span> {f.label}
+                {f.id === "inbox" && threads.length > 0 && <span className="ml-auto text-xs">{threads.length}</span>}
               </button>
+            ))}
+          </nav>
+        </aside>
+
+        {/* Mail list / reader */}
+        <main className="flex-1 flex flex-col overflow-hidden">
+          {open ? (
+            <div className="flex-1 overflow-auto p-6 bg-white">
+              <button onClick={() => setSelected(null)} className="text-sm text-blue-600 mb-4">← Back</button>
+              <h2 className="text-xl font-semibold">{open.subject || "(no subject)"}</h2>
+              <p className="text-sm text-slate-500 mt-1">From: {open.from}</p>
+              <div className="mt-4 whitespace-pre-wrap">{open.body}</div>
             </div>
+          ) : (
+            <>
+              <div className="bg-white border-b px-4 py-2 flex items-center gap-2">
+                <button onClick={load} className="p-2 hover:bg-slate-100 rounded">🔄</button>
+                <span className="text-sm text-slate-500">{filtered.length} messages</span>
+              </div>
+              <div className="flex-1 overflow-auto">
+                {loading && <p className="p-4 text-sm text-slate-500">Loading...</p>}
+                {!loading && filtered.length === 0 && <p className="p-4 text-sm text-slate-500">No messages.</p>}
+                {filtered.map((t) => (
+                  <div key={t.id} onClick={() => setSelected(t.id)} className="flex items-center gap-3 px-4 py-3 border-b hover:bg-slate-100 cursor-pointer bg-white">
+                    <input type="checkbox" className="w-4 h-4" onClick={(e) => e.stopPropagation()} />
+                    <span className="text-yellow-400">☆</span>
+                    <span className="w-40 truncate font-medium text-sm">{t.from || "Unknown"}</span>
+                    <span className="flex-1 truncate text-sm">{t.subject || "(no subject)"} — <span className="text-slate-500">{(t.body || "").slice(0, 60)}</span></span>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+        </main>
+      </div>
+
+      {/* Compose */}
+      {compose && (
+        <div className="fixed bottom-0 right-8 w-96 bg-white rounded-t-xl shadow-2xl border">
+          <div className="flex justify-between items-center px-4 py-2 bg-slate-800 text-white rounded-t-xl">
+            <span className="text-sm">New Message</span>
+            <button onClick={() => setCompose(false)}>✕</button>
+          </div>
+          <div className="p-3 space-y-2">
+            <input value={to} onChange={(e) => setTo(e.target.value)} placeholder="To" className="w-full border-b py-1 outline-none text-sm" />
+            <input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" className="w-full border-b py-1 outline-none text-sm" />
+            <textarea value={body} onChange={(e) => setBody(e.target.value)} placeholder="Message" className="w-full h-32 outline-none text-sm" />
+            <button onClick={send} disabled={sending} className="px-4 py-2 bg-blue-600 text-white rounded-lg text-sm disabled:opacity-60">{sending ? "Sending..." : "Send"}</button>
           </div>
         </div>
       )}
